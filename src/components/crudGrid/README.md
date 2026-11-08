@@ -17,6 +17,12 @@ The first prototype is `views/catalogueGroup/CatalogueGroupList.vue`.
 
 Headers stick inside the table viewport rather than to the browser window. No `vue-business-app` change is required. Infinite scrolling retains its existing behavior; viewport height resolves from `infiniteScroll.scrollHeight`, then the common `scrollHeight`, then `"32rem"`. See [Sticky headers](../../../docs/STICKY_HEADERS.md) for configuration examples.
 
+## Column resizing
+
+Set `resizableColumns: true` on `CollectionGrid` or a `CollectionDefinition` to enable column resize handles. `columnResizeMode` defaults to `"expand"`; use `"fit"` to take space from the adjacent column. An existing `stateKey` enables field-based width persistence in `localStorage`, independently of the grid's session state.
+
+The built-in `resetColumnWidths` command and the exposed `resetColumnWidths()` method restore configured column widths. Reset is suspended while an inline edit is active. See [Column resizing](../../../docs/COLUMN_RESIZING.md) for examples and storage behavior.
+
 ## Commands
 
 `CollectionGrid` supports three command modes:

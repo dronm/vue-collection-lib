@@ -8,8 +8,8 @@ import type {
 export const defaultGridCommands = <
 	TModel extends object,
 	TKey = unknown,
->(): GridCommand<TModel, TKey>[] => {
-	return [
+>(resizableColumns = false): GridCommand<TModel, TKey>[] => {
+	const commands: GridCommand<TModel, TKey>[] = [
 		{
 			name: "create",
 			labelKey: "Grid.commands.create",
@@ -51,6 +51,14 @@ export const defaultGridCommands = <
 			shortcut: "F5",
 		},
 	];
+	if (resizableColumns) {
+		commands.push({
+			name: "resetColumnWidths",
+			labelKey: "Grid.commands.resetColumnWidths",
+			icon: "pi pi-undo",
+		});
+	}
+	return commands;
 };
 
 const boolValue = <TModel extends object>(
@@ -128,8 +136,9 @@ const buildCommandList = <
 >(
 	commands: GridCommand<TModel, TKey>[] | undefined,
 	mode: GridCommandListMode,
+	resizableColumns: boolean,
 ): GridCommand<TModel, TKey>[] => {
-	const defaults = defaultGridCommands<TModel, TKey>();
+	const defaults = defaultGridCommands<TModel, TKey>(resizableColumns);
 
 	if (mode === "default" || !commands || commands.length === 0) {
 		return defaults;
@@ -173,8 +182,9 @@ export const resolveGridCommands = <
 	row: TModel | null,
 	translate: (key: string) => string,
 	mode: GridCommandListMode = "replace",
+	resizableColumns = false,
 ): GridCommandRuntime<TModel, TKey>[] => {
-	return buildCommandList(commands, mode)
+	return buildCommandList(commands, mode, resizableColumns)
 		.filter((command) => boolValue(command.visible, row, true))
 		.map((command) => {
 			const label = command.label

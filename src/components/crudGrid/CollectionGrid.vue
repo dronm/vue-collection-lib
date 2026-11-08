@@ -31,6 +31,7 @@ import {
 import type { InfiniteScrollOptions } from "../../types/infiniteCollection";
 import { errorText } from "../../utils/errorText";
 import { useCollectionGrid } from "../../composables/useCollectionGrid";
+import { useGridColumnWidths } from "../../composables/useGridColumnWidths";
 import { useCollectionHierarchy } from "../../composables/useCollectionHierarchy";
 import {
 	findCommandByShortcut,
@@ -75,6 +76,7 @@ import type {
 	CollectionGridExpose,
 	GridCellPosition,
 	GridColumn,
+	GridColumnResizeMode,
 	GridCommand,
 	GridCommandContext,
 	GridCommandEvent,
@@ -111,6 +113,9 @@ const props = withDefaults(defineProps<{
 	stickyHeader?: boolean;
 	/** Viewport height used by sticky headers and infinite scrolling. */
 	scrollHeight?: string;
+	/** Enable column resizing and field-keyed persistence through stateKey. */
+	resizableColumns?: boolean;
+	columnResizeMode?: GridColumnResizeMode;
 	infiniteScroll?: InfiniteScrollOptions<TModel>;
 	rowsPerPageOptions?: number[];
 	defaultSorter?: CollectionSorter[];
@@ -143,6 +148,8 @@ const props = withDefaults(defineProps<{
 }>(), {
 	pageSize: 20,
 	stickyHeader: false,
+	resizableColumns: false,
+	columnResizeMode: "expand",
 	rowsPerPageOptions: () => [20, 50, 100],
 	editMode: "modal",
 	rowSelection: false,
@@ -315,6 +322,19 @@ const tableScrollHeight = computed(() => {
 	return (grid.isInfinite.value ? props.infiniteScroll?.scrollHeight : undefined)
 		?? props.scrollHeight
 		?? "32rem";
+});
+
+const columnLayout = useGridColumnWidths({
+	root: rootEl,
+	columns: computed(() => props.columns),
+	enabled: computed(() => props.resizableColumns),
+	mode: computed(() => props.columnResizeMode),
+	stateKey: computed(() => props.stateKey),
+	inlineEditing,
+	serviceWidths: computed(() => [
+		...(hierarchy.enabled.value ? ["2.75rem"] : []),
+		...(props.editMode === "inline" && !referenceSelectionMode.value ? ["7rem"] : []),
+	]),
 });
 const infiniteViewport = ref({ first: 0, last: 0 });
 let infiniteScrollDirection: InfiniteLoadDirection = "next";
@@ -600,6 +620,7 @@ const visibleCommands = computed(() => {
 		grid.selectedRow.value,
 		t,
 		props.commandsMode,
+		props.resizableColumns,
 	);
 
 	if (hierarchy.enabled.value) {
@@ -663,9 +684,11 @@ const visibleCommands = computed(() => {
 		commands = commands.filter((command) => {
 			return command.name === "search"
 				|| command.name === "refresh"
-				|| command.name === "toggleHierarchyView";
+				|| command.name === "toggleHierarchyView"
+				|| command.name === "resetColumnWidths";
 		});
 	}
+	commands = commands.filter((command) => command.name !== "resetColumnWidths" || props.resizableColumns);
 
 	if (inlineEditing.value) {
 		commands = commands.map((command) => ({
@@ -704,7 +727,8 @@ const buildContextMenuItems = (row: TModel | null): ContextMenuItem[] => {
 		row,
 		t,
 		mode,
-	).map((command) => {
+		props.resizableColumns,
+	).filter((command) => command.name !== "resetColumnWidths" || props.resizableColumns).map((command) => {
 		const label = command.shortcut
 			? `${command.label} (${command.shortcut})`
 			: command.label;
@@ -1161,6 +1185,13 @@ const resolveCellPassThrough = (
 	columnIndex: number,
 ): ColumnPassThroughOptions => {
 	return {
+		headerCell: { "data-vcl-column-field": column.field },
+		columnResizer: props.columnResizeMode === "fit"
+			&& props.editMode === "inline"
+			&& !referenceSelectionMode.value
+			&& columnIndex === props.columns.length - 1
+			? { style: { display: "none" } }
+			: undefined,
 		bodyCell: (options: ColumnPassThroughMethodOptions) => {
 			const row = options.parent?.props?.rowData as TModel | undefined;
 			const rowIndex = options.parent?.props?.rowIndex as number | undefined;
@@ -1960,6 +1991,11 @@ const executeCommand = async (
 		return;
 	}
 
+	if (name === "resetColumnWidths") {
+		await columnLayout.resetColumnWidths();
+		return;
+	}
+
 	if (name === "refresh") {
 		emit("refresh");
 		await refreshVisibleWindow();
@@ -2338,6 +2374,7 @@ const focus = async (): Promise<void> => {
 };
 
 defineExpose<CollectionGridExpose>({
+	resetColumnWidths: columnLayout.resetColumnWidths,
 	load,
 	focus,
 	clearMarkedRows: grid.clearMarkedRows,
@@ -2527,6 +2564,7 @@ defineExpose<CollectionGridExpose>({
 		</div>
 
 		<DataTable
+			:key="columnLayout.tableRevision.value"
 			ref="tableRef"
 			v-model:editingRows="editingRows"
 			:value="grid.rows.value"
@@ -2537,6 +2575,8 @@ defineExpose<CollectionGridExpose>({
 			:scrollable="tableScrollable"
 			:scrollHeight="tableScrollHeight"
 			:virtualScrollerOptions="infiniteVirtualScrollerOptions"
+			:resizableColumns="props.resizableColumns"
+			:columnResizeMode="props.columnResizeMode"
 			:first="grid.first.value"
 			:rows="grid.rowsPerPage.value"
 			:totalRecords="grid.totalRecords.value"
@@ -2551,7 +2591,8 @@ defineExpose<CollectionGridExpose>({
 			:pt="pt"
 			showGridlines
 			size="small"
-			tableStyle="min-width: 60rem"
+			:tableStyle="columnLayout.tableStyle.value"
+			@column-resize-end="columnLayout.resizeEnded"
 			@page="pageChanged"
 			@sort="sortChanged"
 			@row-click="onRowClick"
@@ -2566,6 +2607,7 @@ defineExpose<CollectionGridExpose>({
 
 			<Column
 				v-if="hierarchy.enabled.value"
+				:pt="{ headerCell: { 'data-vcl-column-service': 'hierarchy' }, columnResizer: { style: { display: 'none' } } }"
 				headerStyle="width: 2.75rem"
 				bodyStyle="width: 2.75rem; text-align: center"
 			>
@@ -2600,7 +2642,7 @@ defineExpose<CollectionGridExpose>({
 				:sortField="column.sortField ?? column.field"
 				:header="column.header ?? t(column.headerKey)"
 				:sortable="column.sortable"
-				:style="column.style ?? (column.width ? { width: column.width } : undefined)"
+				:style="columnLayout.columnStyle(column)"
 				:pt="resolveCellPassThrough(column, columnIndex)"
 			>
 				<template #body="{ data, index }">
@@ -2670,6 +2712,7 @@ defineExpose<CollectionGridExpose>({
 
 			<Column
 				v-if="props.editMode === 'inline' && !referenceSelectionMode"
+				:pt="{ headerCell: { 'data-vcl-column-service': 'editor' }, columnResizer: { style: { display: 'none' } } }"
 				:rowEditor="true"
 				headerStyle="width: 7rem"
 				bodyStyle="text-align: center"

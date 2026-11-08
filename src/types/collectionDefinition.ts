@@ -5,6 +5,7 @@ import type { InfiniteScrollOptions } from "./infiniteCollection";
 import type {
 	CollectionGridApi,
 	GridColumn,
+	GridColumnResizeMode,
 	GridCommand,
 	GridCreateContext,
 	GridEditMode,
@@ -43,6 +44,10 @@ export interface CollectionDefinition<
 	stickyHeader?: boolean;
 	/** Table viewport height when sticky headers or infinite scrolling are enabled. Defaults to "32rem". */
 	scrollHeight?: string;
+	/** Enable native column resizing; defaults to false. Widths persist when stateKey is set. */
+	resizableColumns?: boolean;
+	/** Expand the table, or fit by adjusting the adjacent column. Defaults to expand. */
+	columnResizeMode?: GridColumnResizeMode;
 	/** Opt in to buffered cursor scrolling. Omit to retain ordinary pagination. */
 	infiniteScroll?: InfiniteScrollOptions<TModel>;
 	showCommandShortcuts?: boolean;

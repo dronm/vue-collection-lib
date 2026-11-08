@@ -34,6 +34,8 @@ const { t } = useI18n();
 			:pageSize="props.collection.pageSize ?? 30"
 			:stickyHeader="props.collection.stickyHeader"
 			:scrollHeight="props.collection.scrollHeight"
+			:resizableColumns="props.collection.resizableColumns"
+			:columnResizeMode="props.collection.columnResizeMode"
 			:infiniteScroll="props.collection.infiniteScroll"
 			:showCommandShortcuts="props.collection.showCommandShortcuts ?? true"
 		/>

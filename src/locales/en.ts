@@ -27,6 +27,7 @@ const en = {
 			delete: "Delete",
 			retry: "Retry",
 			refresh: "Refresh",
+			resetColumnWidths: "Reset column widths",
 			save: "Save",
 			cancel: "Cancel",
 			back: "Back",

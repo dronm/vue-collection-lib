@@ -27,6 +27,7 @@ const ru = {
 			delete: "Удалить",
 			retry: "Повторить",
 			refresh: "Обновить",
+			resetColumnWidths: "Сбросить ширину колонок",
 			save: "Сохранить",
 			cancel: "Отмена",
 			back: "Назад",

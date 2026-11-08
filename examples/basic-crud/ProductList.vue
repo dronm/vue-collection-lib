@@ -115,5 +115,7 @@ const getKey = (row: Product): ProductKey => {
 		editMode="page"
 		:stickyHeader="true"
 		scrollHeight="24rem"
+		:resizableColumns="true"
+		columnResizeMode="expand"
 	/>
 </template>

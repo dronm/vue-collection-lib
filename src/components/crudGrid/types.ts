@@ -19,6 +19,7 @@ import type {
 export type GridCommandName = "create" | "edit" | "copy" | "delete" | "search" | "refresh" | string;
 export type GridCommandListMode = "default" | "append" | "replace";
 export type GridEditMode = "inline" | "modal" | "page" | "tab";
+export type GridColumnResizeMode = "fit" | "expand";
 export type GridEnumValue = string | number;
 
 export interface GridEnumOption {
@@ -318,4 +319,5 @@ export interface CollectionGridExpose {
 	getCurrentCell: () => GridCellPosition<any> | null;
 	getCurrentColumn: () => GridColumn<any> | null;
 	clearSearch: () => Promise<void>;
+	resetColumnWidths: () => Promise<void>;
 }

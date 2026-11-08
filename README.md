@@ -885,6 +885,10 @@ See `PUBLISHING.md` for the release checklist.
 
 Collections can opt in to buffered cursor scrolling through `infiniteScroll`, while existing collections keep pagination by default. See [Infinite scrolling](docs/INFINITE_SCROLLING.md) for the backend opt-in, configuration, and examples.
 
+## Column resizing
+
+Enable `resizableColumns` on a collection definition or `CollectionGrid` to resize columns by dragging their header borders. The default `columnResizeMode` is `"expand"`; `"fit"` shares space with the adjacent column. When `stateKey` is set, widths persist in browser `localStorage` separately from pagination and selection state. See [Column resizing](docs/COLUMN_RESIZING.md) for configuration and resetting widths.
+
 ## License
 
 MIT.
