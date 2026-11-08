@@ -248,6 +248,10 @@ When inline row editing is active, collection-level keyboard routing is suspende
 
 Pressing `Enter` on the grid activates the current row exactly like a double-click. Normally this runs the edit action. A collection opened from a `ReferenceInput` select action is automatically switched into selection mode instead: it shows a picker banner, suppresses mutating commands, and returns the selected row to the originating reference input on `Enter` or double-click.
 
+### Sticky headers
+
+Set `stickyHeader: true` on a collection definition, or pass `:stickyHeader="true"` to `CollectionGrid`, to keep column headers visible inside a scrolling table viewport while retaining pagination. Use `scrollHeight` to set its maximum height; the default is `"32rem"`. Omitted or false keeps the existing paginated layout. See [Sticky headers](docs/STICKY_HEADERS.md) for examples and infinite scrolling behavior.
+
 ### Hierarchical collections
 
 Set `hierarchy` on `CollectionGrid` or `CollectionDefinition` to enable folder-style navigation. The zero-configuration data contract uses these fields:

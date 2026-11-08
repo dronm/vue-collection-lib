@@ -107,6 +107,10 @@ const props = withDefaults(defineProps<{
 	stateKey?: string;
 	baseParams?: CollectionParams;
 	pageSize?: number;
+	/** Keep column headers visible in a bounded table viewport. */
+	stickyHeader?: boolean;
+	/** Viewport height used by sticky headers and infinite scrolling. */
+	scrollHeight?: string;
 	infiniteScroll?: InfiniteScrollOptions<TModel>;
 	rowsPerPageOptions?: number[];
 	defaultSorter?: CollectionSorter[];
@@ -138,6 +142,7 @@ const props = withDefaults(defineProps<{
 	eventRefreshDelay?: number;
 }>(), {
 	pageSize: 20,
+	stickyHeader: false,
 	rowsPerPageOptions: () => [20, 50, 100],
 	editMode: "modal",
 	rowSelection: false,
@@ -301,7 +306,16 @@ const infiniteItemSize = computed(() => {
 	const itemSize = props.infiniteScroll?.itemSize ?? 40;
 	return Number.isFinite(itemSize) && itemSize > 0 ? itemSize : 40;
 });
-const infiniteScrollHeight = computed(() => props.infiniteScroll?.scrollHeight ?? "32rem");
+// Infinite scrolling retains its existing viewport even when stickyHeader is omitted.
+const tableScrollable = computed(() => grid.isInfinite.value || props.stickyHeader);
+const tableScrollHeight = computed(() => {
+	if (!tableScrollable.value) {
+		return undefined;
+	}
+	return (grid.isInfinite.value ? props.infiniteScroll?.scrollHeight : undefined)
+		?? props.scrollHeight
+		?? "32rem";
+});
 const infiniteViewport = ref({ first: 0, last: 0 });
 let infiniteScrollDirection: InfiniteLoadDirection = "next";
 let lastInfiniteScrollTop = 0;
@@ -2060,6 +2074,54 @@ const isSearchTypingCharacter = (event: KeyboardEvent): boolean => {
 		&& /^[\p{L}\p{N}]$/u.test(event.key);
 };
 
+const revealStickyGridSelection = (): void => {
+	const viewport = rootEl.value?.querySelector<HTMLElement>("[data-pc-section='tablecontainer'], .p-datatable-table-container");
+	const row = grid.selectedRow.value;
+	if (!viewport || viewport.clientHeight === 0 || row === null) {
+		return;
+	}
+
+	const cell = grid.selectedCell.value;
+	const rowIndex = effectiveRowSelection.value
+		? grid.rows.value.indexOf(row)
+		: cell?.rowIndex ?? grid.rows.value.indexOf(row);
+	const selector = effectiveRowSelection.value
+		? `[data-grid-row-index="${rowIndex}"]`
+		: `[data-grid-row-index="${rowIndex}"][data-grid-column-index="${cell?.columnIndex ?? 0}"]`;
+	const marker = viewport.querySelector<HTMLElement>(selector);
+	const target = marker?.closest<HTMLElement>(effectiveRowSelection.value ? "tr" : "td");
+	if (!target) {
+		return;
+	}
+
+	const viewportRect = viewport.getBoundingClientRect();
+	const targetRect = target.getBoundingClientRect();
+	const header = viewport.querySelector("thead")?.getBoundingClientRect();
+	const footer = viewport.querySelector("tfoot")?.getBoundingClientRect();
+	const top = Math.max(viewportRect.top + viewport.clientTop, header?.bottom ?? -Infinity);
+	const bottom = Math.min(
+		viewportRect.top + viewport.clientTop + viewport.clientHeight,
+		footer?.top ?? Infinity,
+	);
+
+	// Scroll only this table, leaving the page and other collections in place.
+	if (targetRect.top < top) {
+		viewport.scrollTop = Math.max(0, viewport.scrollTop + targetRect.top - top);
+	} else if (targetRect.bottom > bottom) {
+		viewport.scrollTop += targetRect.bottom - bottom;
+	}
+
+	if (!effectiveRowSelection.value) {
+		const left = viewportRect.left + viewport.clientLeft;
+		const right = left + viewport.clientWidth;
+		if (targetRect.left < left) {
+			viewport.scrollLeft = Math.max(0, viewport.scrollLeft + targetRect.left - left);
+		} else if (targetRect.right > right) {
+			viewport.scrollLeft += targetRect.right - right;
+		}
+	}
+};
+
 const onRootKeydown = async (event: KeyboardEvent): Promise<void> => {
 	// Keyboard events from inputs and other editor controls bubble to the grid
 	// root. They belong to the control, not to collection-level shortcuts.
@@ -2148,6 +2210,13 @@ const onRootKeydown = async (event: KeyboardEvent): Promise<void> => {
 				getInfiniteScroller()?.scrollTo?.({ top: topIndex * infiniteItemSize.value, behavior: "auto" });
 			}
 			scheduleInfiniteViewportCheck();
+		} else if (
+			!grid.isInfinite.value
+			&& props.stickyHeader
+			&& ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)
+		) {
+			await nextTick();
+			revealStickyGridSelection();
 		}
 	}
 };
@@ -2465,8 +2534,8 @@ defineExpose<CollectionGridExpose>({
 			:loading="grid.loading.value"
 			:lazy="true"
 			:paginator="!grid.isInfinite.value"
-			:scrollable="grid.isInfinite.value"
-			:scrollHeight="grid.isInfinite.value ? infiniteScrollHeight : undefined"
+			:scrollable="tableScrollable"
+			:scrollHeight="tableScrollHeight"
 			:virtualScrollerOptions="infiniteVirtualScrollerOptions"
 			:first="grid.first.value"
 			:rows="grid.rowsPerPage.value"

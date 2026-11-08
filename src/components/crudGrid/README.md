@@ -11,6 +11,12 @@ The reusable grid layer is split into:
 
 The first prototype is `views/catalogueGroup/CatalogueGroupList.vue`.
 
+## Sticky headers
+
+`stickyHeader` defaults to `false`. Enable it on `CollectionGrid` or a `CollectionDefinition` to give a paginated table a scrolling viewport with fixed column headers. `scrollHeight` defaults to `"32rem"` and accepts CSS lengths such as `"24rem"` or `"60vh"`. The table handles horizontal and vertical scrolling together, and the paginator remains available.
+
+Headers stick inside the table viewport rather than to the browser window. No `vue-business-app` change is required. Infinite scrolling retains its existing behavior; viewport height resolves from `infiniteScroll.scrollHeight`, then the common `scrollHeight`, then `"32rem"`. See [Sticky headers](../../../docs/STICKY_HEADERS.md) for configuration examples.
+
 ## Commands
 
 `CollectionGrid` supports three command modes:

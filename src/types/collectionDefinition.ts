@@ -39,6 +39,10 @@ export interface CollectionDefinition<
 	hierarchy?: GridHierarchyConfig<TModel>;
 	stateKey?: string;
 	pageSize?: number;
+	/** Keep column headers visible in a bounded table viewport. Defaults to false. */
+	stickyHeader?: boolean;
+	/** Table viewport height when sticky headers or infinite scrolling are enabled. Defaults to "32rem". */
+	scrollHeight?: string;
 	/** Opt in to buffered cursor scrolling. Omit to retain ordinary pagination. */
 	infiniteScroll?: InfiniteScrollOptions<TModel>;
 	showCommandShortcuts?: boolean;

@@ -32,6 +32,8 @@ const { t } = useI18n();
 			:routes="props.collection.routes"
 			:stateKey="props.collection.stateKey"
 			:pageSize="props.collection.pageSize ?? 30"
+			:stickyHeader="props.collection.stickyHeader"
+			:scrollHeight="props.collection.scrollHeight"
 			:infiniteScroll="props.collection.infiniteScroll"
 			:showCommandShortcuts="props.collection.showCommandShortcuts ?? true"
 		/>

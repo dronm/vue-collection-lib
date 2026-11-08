@@ -51,7 +51,7 @@ product and date-and-ID order definitions.
 | `chunkSize` | `100` | Number of records retained from each request. |
 | `prefetchRows` | `30` | Begin loading the adjacent chunk when the viewport approaches an edge. |
 | `maxCachedChunks` | `5` | Target number of chunks held around the viewport; `0` retains all loaded chunks. |
-| `scrollHeight` | `"32rem"` | Height of the scrolling table viewport. |
+| `scrollHeight` | Common collection `scrollHeight`, then `"32rem"` | Height of the scrolling table viewport; overrides the common option. |
 | `itemSize` | `40` | Fixed row height in pixels for virtual rendering. |
 | `getCursorValue` | Automatic field/column lookup | Return the backend sorting value for a row and backend field name. |
 

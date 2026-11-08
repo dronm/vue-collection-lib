@@ -113,5 +113,7 @@ const getKey = (row: Product): ProductKey => {
 		]"
 		stateKey="products"
 		editMode="page"
+		:stickyHeader="true"
+		scrollHeight="24rem"
 	/>
 </template>
