@@ -244,6 +244,10 @@ DELETE /products/{key}
 
 Row and cell pointer selection keeps the current document scroll position while focusing the grid for keyboard shortcuts. This avoids the Chromium/Edge/mobile Chrome jump that can otherwise move a different row under the second click of a double-click.
 
+Cursor movement preserves the rendered values of unchanged default cells instead of running every cell formatter again. Selecting the same row or cell again is a no-op. Custom body slots keep their existing behavior.
+
+When `stateKey` is set, rapid cursor changes are coalesced into a session-storage write within 80 ms. The latest position is flushed when the page is hidden or the collection unmounts. Paging, sorting, search and row marking continue to persist immediately. A failed initial load or Refresh remains visible in the grid error panel and can be retried without an unhandled Vue event error.
+
 When inline row editing is active, collection-level keyboard routing is suspended. Keyboard events from editor controls are also left to those controls, so typing in an input or reference autocomplete cannot open the collection search dialog or trigger grid shortcuts.
 
 Pressing `Enter` on the grid activates the current row exactly like a double-click. Normally this runs the edit action. A collection opened from a `ReferenceInput` select action is automatically switched into selection mode instead: it shows a picker banner, suppresses mutating commands, and returns the selected row to the originating reference input on `Enter` or double-click.

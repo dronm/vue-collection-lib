@@ -222,7 +222,12 @@ export const useCollectionGrid = <
 		return options.columns.value[selectedCell.value.columnIndex] ?? null;
 	});
 
+	let selectionSaveTimer: ReturnType<typeof setTimeout> | undefined;
 	const saveState = (): void => {
+		if (selectionSaveTimer !== undefined) {
+			clearTimeout(selectionSaveTimer);
+			selectionSaveTimer = undefined;
+		}
 		writeCollectionGridState(options.stateKey, {
 			first: first.value,
 			rowsPerPage: rowsPerPage.value,
@@ -240,6 +245,22 @@ export const useCollectionGrid = <
 		});
 	};
 
+	// Cursor movement can repeat many times before the browser paints. Persist
+	// only the latest position, keeping search, paging and marking writes immediate.
+	const scheduleSelectionSave = (): void => {
+		if (!options.stateKey || selectionSaveTimer !== undefined) {
+			return;
+		}
+		selectionSaveTimer = setTimeout(() => {
+			selectionSaveTimer = undefined;
+			saveState();
+		}, 80);
+	};
+	const flushSelectionSave = (): void => {
+		if (selectionSaveTimer !== undefined) {
+			saveState();
+		}
+	};
 
 	const setSearchCriteria = (criteria: GridSearchCriterion[]): void => {
 		if (isInfinite.value) {
@@ -524,6 +545,16 @@ export const useCollectionGrid = <
 		selectOptions: SelectRowOptions = {},
 	): void => {
 		const resetMarkAnchor = selectOptions.resetMarkAnchor ?? true;
+		const nextAnchor = resetMarkAnchor
+			? row === null ? null : rowKey(row)
+			: markAnchorKey.value;
+		if (
+			selectedRow.value === row
+			&& (row !== null || selectedCell.value === null)
+			&& markAnchorKey.value === nextAnchor
+		) {
+			return;
+		}
 		selectedRow.value = row;
 
 		if (row === null) {
@@ -535,16 +566,31 @@ export const useCollectionGrid = <
 			markAnchorKey.value = rowKey(row);
 		}
 
-		saveState();
+		scheduleSelectionSave();
 	};
 
 	const selectCell = (
 		row: TModel,
 		rowIndex: number,
 		columnIndex: number,
+		selectOptions: SelectRowOptions = {},
 	): void => {
 		const column = options.columns.value[columnIndex];
 		if (!column) {
+			return;
+		}
+		const nextAnchor = selectOptions.resetMarkAnchor === false
+			? markAnchorKey.value
+			: rowKey(row);
+		const current = selectedCell.value;
+		if (
+			selectedRow.value === row
+			&& current?.row === row
+			&& current.rowIndex === rowIndex
+			&& current.columnIndex === columnIndex
+			&& current.field === column.field
+			&& markAnchorKey.value === nextAnchor
+		) {
 			return;
 		}
 
@@ -555,8 +601,8 @@ export const useCollectionGrid = <
 			field: column.field,
 			row,
 		};
-		markAnchorKey.value = rowKey(row);
-		saveState();
+		markAnchorKey.value = nextAnchor;
+		scheduleSelectionSave();
 	};
 
 	const moveCursor = (
@@ -690,14 +736,25 @@ export const useCollectionGrid = <
 	};
 
 	onMounted(() => {
+		if (typeof window !== "undefined") {
+			window.addEventListener("pagehide", flushSelectionSave);
+		}
 		if (isInfinite.value) {
 			// Initial failures are rendered by the grid and retried explicitly.
 			void load().catch(() => undefined);
 			return;
 		}
-		return load();
+		// Loading failures are already presented through error; do not reject
+		// Vue's mounted hook for a recoverable collection request failure.
+		void load().catch(() => undefined);
 	});
-	onBeforeUnmount(infinite.dispose);
+	onBeforeUnmount(() => {
+		flushSelectionSave();
+		if (typeof window !== "undefined") {
+			window.removeEventListener("pagehide", flushSelectionSave);
+		}
+		infinite.dispose();
+	});
 	watch(requestParams, saveState, { deep: true });
 
 	return {

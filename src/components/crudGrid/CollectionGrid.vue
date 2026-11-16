@@ -20,7 +20,7 @@ import DataTable, { type DataTableSortEvent } from "primevue/datatable";
 import Dialog from "primevue/dialog";
 import type { VirtualScrollerMethods, VirtualScrollerProps, VirtualScrollerScrollIndexChangeEvent } from "primevue/virtualscroller";
 
-import ReferenceKeyLabel from "../reference/ReferenceKeyLabel.vue";
+import GridCellValue from "./GridCellValue.vue";
 
 import { useWSManager } from "../../api/wsProvider";
 import {
@@ -57,7 +57,6 @@ import {
 } from "./deleteRows";
 import {
 	cloneGridRow,
-	formatGridValue,
 	makeChangedModel,
 	makeCreateModel,
 } from "./gridUtils";
@@ -1104,6 +1103,7 @@ const isGridDataRowTarget = (target: EventTarget | null): boolean => {
 	return row !== null && rootEl.value.contains(row);
 };
 
+let focusedCellClick: MouseEvent | null = null;
 const onRowClick = (event: {
 	originalEvent?: Event;
 	data: TModel;
@@ -1111,7 +1111,11 @@ const onRowClick = (event: {
 	const mouseEvent = event.originalEvent instanceof MouseEvent
 		? event.originalEvent
 		: null;
-	focusGridRootWithoutScroll();
+	const cellAlreadyFocused = mouseEvent !== null && mouseEvent === focusedCellClick;
+	focusedCellClick = null;
+	if (!cellAlreadyFocused) {
+		focusGridRootWithoutScroll();
+	}
 
 	if (referenceSelectionMode.value) {
 		grid.selectRow(event.data);
@@ -1147,13 +1151,17 @@ const onCellClick = (
 	row: TModel,
 	rowIndex: number,
 	columnIndex: number,
+	event: MouseEvent,
 ): void => {
 	if (effectiveRowSelection.value) {
 		return;
 	}
 
-	grid.selectCell(row, rowIndex, columnIndex);
+	grid.selectCell(row, rowIndex, columnIndex, {
+		resetMarkAnchor: !event.shiftKey,
+	});
 	focusGridRootWithoutScroll();
+	focusedCellClick = event;
 	emit("cellChange", grid.selectedCell.value);
 };
 
@@ -1180,13 +1188,23 @@ const resolveConfiguredBodyClass = (
 	return normalizeRowClass(column.bodyClass);
 };
 
+const columnPassThroughCache = new WeakMap<GridColumn<TModel>, Map<number, ColumnPassThroughOptions>>();
 const resolveCellPassThrough = (
 	column: GridColumn<TModel>,
 	columnIndex: number,
 ): ColumnPassThroughOptions => {
-	return {
-		headerCell: { "data-vcl-column-field": column.field },
-		columnResizer: props.columnResizeMode === "fit"
+	let indexed = columnPassThroughCache.get(column);
+	const cached = indexed?.get(columnIndex);
+	if (cached) {
+		return cached;
+	}
+	if (!indexed) {
+		indexed = new Map();
+		columnPassThroughCache.set(column, indexed);
+	}
+	const passThrough: ColumnPassThroughOptions = {
+		headerCell: () => ({ "data-vcl-column-field": column.field }),
+		columnResizer: () => props.columnResizeMode === "fit"
 			&& props.editMode === "inline"
 			&& !referenceSelectionMode.value
 			&& columnIndex === props.columns.length - 1
@@ -1212,6 +1230,8 @@ const resolveCellPassThrough = (
 				: {};
 		},
 	};
+	indexed.set(columnIndex, passThrough);
+	return passThrough;
 };
 
 const openSearchDialog = (
@@ -1998,7 +2018,12 @@ const executeCommand = async (
 
 	if (name === "refresh") {
 		emit("refresh");
-		await refreshVisibleWindow();
+		try {
+			await refreshVisibleWindow();
+		} catch {
+			// The collection already exposes the request error in its error panel.
+			// Keep expected refresh failures out of Vue's event-handler warnings.
+		}
 		return;
 	}
 
@@ -2655,7 +2680,7 @@ defineExpose<CollectionGridExpose>({
 							column.align === 'center' ? 'crud-grid-cell-content--center' : '',
 							!effectiveRowSelection && isSelectedCell(index, columnIndex) ? 'crud-grid-cell-current-marker' : '',
 						]"
-						@click="onCellClick(data, index, columnIndex)"
+						@click="onCellClick(data, index, columnIndex, $event)"
 					>
 						<slot
 							:name="`body-${column.field}`"
@@ -2663,15 +2688,7 @@ defineExpose<CollectionGridExpose>({
 							:field="column.field"
 							:value="data[column.field]"
 						>
-							<ReferenceKeyLabel
-								v-if="column.dataType === 'reference' && column.reference"
-								:modelValue="data[column.field]"
-								:projectedValue="column.referenceField ? data[column.referenceField] : undefined"
-								:reference="column.reference"
-							/>
-							<template v-else>
-								{{ formatGridValue(data, column, t) }}
-							</template>
+							<GridCellValue :row="data" :column="column" />
 						</slot>
 					</div>
 				</template>
