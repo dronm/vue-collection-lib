@@ -116,6 +116,11 @@ const props = withDefaults(defineProps<{
 	resizableColumns?: boolean;
 	columnResizeMode?: GridColumnResizeMode;
 	infiniteScroll?: InfiniteScrollOptions<TModel>;
+	/** Merge these columns and the group key across adjacent rows with the same key. */
+	rowSpan?: {
+		groupField: keyof TModel & string;
+		fields: readonly (keyof TModel & string)[];
+	};
 	rowsPerPageOptions?: number[];
 	defaultSorter?: CollectionSorter[];
 	commands?: GridCommand<TModel, TKey>[];
@@ -303,6 +308,31 @@ const grid = useCollectionGrid<TModel, TKey, TNew, TUpd, TDetailModel>({
 	dataKey: props.dataKey,
 	infiniteScroll: computed(() => props.infiniteScroll),
 	canEvict: () => !inlineEditing.value,
+});
+
+// A virtualized slice can start inside a group, and inline editors need every cell.
+const rowSpanGroupField = computed(() =>
+	grid.isInfinite.value || props.editMode === "inline" || !props.rowSpan?.fields.length
+		? undefined
+		: props.rowSpan.groupField,
+);
+const rowSpanFields = computed(() => {
+	const field = rowSpanGroupField.value;
+	return new Set(field === undefined ? [] : [field, ...(props.rowSpan?.fields ?? [])]);
+});
+const rowSpanStartIndices = computed(() => {
+	const field = rowSpanGroupField.value;
+	if (field === undefined) {
+		return [];
+	}
+
+	let startIndex = 0;
+	return grid.rows.value.map((row, index, rows) => {
+		if (index === 0 || row[field] !== rows[index - 1]?.[field]) {
+			startIndex = index;
+		}
+		return startIndex;
+	});
 });
 
 type InfiniteLoadDirection = "next" | "previous";
@@ -1169,8 +1199,11 @@ const isSelectedCell = (
 	rowIndex: number,
 	columnIndex: number,
 ): boolean => {
-	return grid.selectedCell.value?.rowIndex === rowIndex
-		&& grid.selectedCell.value?.columnIndex === columnIndex;
+	const cell = grid.selectedCell.value;
+	return cell?.columnIndex === columnIndex
+		&& (rowSpanFields.value.has(cell.field)
+			? rowSpanStartIndices.value[cell.rowIndex]
+			: cell.rowIndex) === rowIndex;
 };
 
 const resolveConfiguredBodyClass = (
@@ -1209,7 +1242,9 @@ const resolveCellPassThrough = (
 			&& !referenceSelectionMode.value
 			&& columnIndex === props.columns.length - 1
 			? { style: { display: "none" } }
-			: undefined,
+			: rowSpanGroupField.value === undefined
+				? undefined
+				: { onMousedown: columnLayout.resizeStarted },
 		bodyCell: (options: ColumnPassThroughMethodOptions) => {
 			const row = options.parent?.props?.rowData as TModel | undefined;
 			const rowIndex = options.parent?.props?.rowIndex as number | undefined;
@@ -2146,9 +2181,12 @@ const revealStickyGridSelection = (): void => {
 	const rowIndex = effectiveRowSelection.value
 		? grid.rows.value.indexOf(row)
 		: cell?.rowIndex ?? grid.rows.value.indexOf(row);
+	const cellRowIndex = cell && rowSpanFields.value.has(cell.field)
+		? rowSpanStartIndices.value[rowIndex] ?? rowIndex
+		: rowIndex;
 	const selector = effectiveRowSelection.value
 		? `[data-grid-row-index="${rowIndex}"]`
-		: `[data-grid-row-index="${rowIndex}"][data-grid-column-index="${cell?.columnIndex ?? 0}"]`;
+		: `[data-grid-row-index="${cellRowIndex}"][data-grid-column-index="${cell?.columnIndex ?? 0}"]`;
 	const marker = viewport.querySelector<HTMLElement>(selector);
 	const target = marker?.closest<HTMLElement>(effectiveRowSelection.value ? "tr" : "td");
 	if (!target) {
@@ -2157,6 +2195,9 @@ const revealStickyGridSelection = (): void => {
 
 	const viewportRect = viewport.getBoundingClientRect();
 	const targetRect = target.getBoundingClientRect();
+	const rowRect = target.hasAttribute("rowspan")
+		? viewport.querySelector(`[data-grid-row-index="${rowIndex}"]`)?.closest("tr")?.getBoundingClientRect() ?? targetRect
+		: targetRect;
 	const header = viewport.querySelector("thead")?.getBoundingClientRect();
 	const footer = viewport.querySelector("tfoot")?.getBoundingClientRect();
 	const top = Math.max(viewportRect.top + viewport.clientTop, header?.bottom ?? -Infinity);
@@ -2166,10 +2207,10 @@ const revealStickyGridSelection = (): void => {
 	);
 
 	// Scroll only this table, leaving the page and other collections in place.
-	if (targetRect.top < top) {
-		viewport.scrollTop = Math.max(0, viewport.scrollTop + targetRect.top - top);
-	} else if (targetRect.bottom > bottom) {
-		viewport.scrollTop += targetRect.bottom - bottom;
+	if (rowRect.top < top) {
+		viewport.scrollTop = Math.max(0, viewport.scrollTop + rowRect.top - top);
+	} else if (rowRect.bottom > bottom) {
+		viewport.scrollTop += rowRect.bottom - bottom;
 	}
 
 	if (!effectiveRowSelection.value) {
@@ -2612,12 +2653,14 @@ defineExpose<CollectionGridExpose>({
 			:sortOrder="grid.singleSortOrder.value"
 			:rowClass="resolveRowClass"
 			:rowStyle="grid.isInfinite.value ? infiniteRowStyle : undefined"
+			:rowGroupMode="rowSpanGroupField === undefined ? undefined : 'rowspan'"
+			:groupRowsBy="rowSpanGroupField"
 			:editMode="props.editMode === 'inline' ? 'row' : undefined"
 			:pt="pt"
 			showGridlines
 			size="small"
 			:tableStyle="columnLayout.tableStyle.value"
-			@column-resize-end="columnLayout.resizeEnded"
+			@column-resize-end="columnLayout.resizeEnded($event, rowSpanGroupField !== undefined)"
 			@page="pageChanged"
 			@sort="sortChanged"
 			@row-click="onRowClick"
@@ -2663,7 +2706,8 @@ defineExpose<CollectionGridExpose>({
 			<Column
 				v-for="(column, columnIndex) in props.columns"
 				:key="column.field"
-				:field="column.field"
+				:columnKey="rowSpanGroupField === undefined ? undefined : column.field"
+				:field="rowSpanFields.has(column.field) ? rowSpanGroupField : column.field"
 				:sortField="column.sortField ?? column.field"
 				:header="column.header ?? t(column.headerKey)"
 				:sortable="column.sortable"
@@ -2885,15 +2929,15 @@ defineExpose<CollectionGridExpose>({
 	width: 100%;
 }
 
-:deep(.crud-grid-row-marked > td) {
+:deep(.crud-grid-row-marked > td:where(:not([rowspan]))) {
 	background-color: rgb(254 249 195) !important;
 }
 
-:deep(.crud-grid-row-current > td) {
+:deep(.crud-grid-row-current > td:where(:not([rowspan]))) {
 	background-color: rgb(239 246 255) !important;
 }
 
-:deep(.crud-grid-row-current.crud-grid-row-marked > td) {
+:deep(.crud-grid-row-current.crud-grid-row-marked > td:where(:not([rowspan]))) {
 	background-color: rgb(254 240 138) !important;
 }
 

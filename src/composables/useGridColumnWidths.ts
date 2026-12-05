@@ -27,6 +27,7 @@ export const useGridColumnWidths = <TModel extends object>(options: GridColumnWi
 	let pendingRemount = false;
 	let pendingReload = false;
 	let remountGeneration = 0;
+	let resizeStartWidths: GridColumnWidths | undefined;
 
 	const configuredStyle = (column: GridColumn<TModel>): StyleValue | undefined => {
 		return column.style ?? (column.width ? { width: column.width } : undefined);
@@ -127,11 +128,8 @@ export const useGridColumnWidths = <TModel extends object>(options: GridColumnWi
 		}
 	};
 
-	const resizeEnded = (event: DataTableColumnResizeEndEvent): void => {
-		if (!options.enabled.value || !options.root.value?.contains(event.element) || !event.element.hasAttribute("data-vcl-column-field")) {
-			return;
-		}
-		const headers = event.element.closest("table")?.tHead?.querySelectorAll<HTMLElement>("[data-vcl-column-field]");
+	const measureHeaderWidths = (table: HTMLTableElement | null | undefined): GridColumnWidths => {
+		const headers = table?.tHead?.querySelectorAll<HTMLElement>("[data-vcl-column-field]");
 		const fields = new Set(options.columns.value.map((column) => column.field));
 		const next: GridColumnWidths = {};
 		for (const header of headers ?? []) {
@@ -141,9 +139,45 @@ export const useGridColumnWidths = <TModel extends object>(options: GridColumnWi
 				Object.defineProperty(next, field, { value: Math.round(width * 100) / 100, enumerable: true, configurable: true, writable: true });
 			}
 		}
+		return next;
+	};
+
+	const resizeStarted = (event: MouseEvent): void => {
+		const target = event.currentTarget;
+		if (target instanceof HTMLElement) {
+			resizeStartWidths = measureHeaderWidths(target.closest("table"));
+		}
+	};
+
+	const resizeEnded = (event: DataTableColumnResizeEndEvent, hasRowSpans = false): void => {
+		if (!options.enabled.value || !options.root.value?.contains(event.element) || !event.element.hasAttribute("data-vcl-column-field")) {
+			return;
+		}
+		const startWidths = resizeStartWidths;
+		resizeStartWidths = undefined;
+		let next = measureHeaderWidths(event.element.closest("table"));
+		if (hasRowSpans && startWidths) {
+			// PrimeVue applies positional body widths before emitting the resize
+			// event. Continuation rows omit spanned cells, skewing those measurements.
+			next = { ...startWidths };
+			const field = event.element.getAttribute("data-vcl-column-field") ?? "";
+			const followingField = event.element.nextElementSibling?.getAttribute("data-vcl-column-field") ?? "";
+			const resized = (startWidths[field] ?? 0) + event.delta;
+			const following = (startWidths[followingField] ?? 0) - event.delta;
+			const fit = options.mode.value === "fit";
+			if (Object.hasOwn(startWidths, field) && resized > 15 && (!fit || (Object.hasOwn(startWidths, followingField) && following > 15))) {
+				next[field] = resized;
+				if (fit) {
+					next[followingField] = following;
+				}
+			}
+		}
 		if (Object.keys(next).length > 0) {
 			widths.value = next;
 			writeGridColumnWidths(options.stateKey.value, next);
+		}
+		if (hasRowSpans) {
+			void remountTable();
 		}
 	};
 
@@ -186,5 +220,5 @@ export const useGridColumnWidths = <TModel extends object>(options: GridColumnWi
 		}
 	});
 
-	return { tableRevision, tableStyle, columnStyle, resizeEnded, resetColumnWidths };
+	return { tableRevision, tableStyle, columnStyle, resizeStarted, resizeEnded, resetColumnWidths };
 };
