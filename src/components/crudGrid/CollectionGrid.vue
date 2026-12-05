@@ -335,6 +335,22 @@ const rowSpanStartIndices = computed(() => {
 	});
 });
 
+const fullyMarkedRowSpanStarts = computed(() => {
+	const starts = rowSpanStartIndices.value;
+	const marked = new Set<number>();
+	const rows = grid.rows.value;
+
+	for (const [index, start] of starts.entries()) {
+		if (!grid.isRowMarked(rows[index])) {
+			marked.delete(start);
+		} else if (start === index && starts[index + 1] === index) {
+			marked.add(start);
+		}
+	}
+
+	return marked;
+});
+
 type InfiniteLoadDirection = "next" | "previous";
 
 const failedInfiniteDirection = ref<InfiniteLoadDirection | null>(null);
@@ -1147,39 +1163,37 @@ const onRowClick = (event: {
 		focusGridRootWithoutScroll();
 	}
 
+	const spannedCell = mouseEvent && resolveSpannedCellAtPointer(mouseEvent);
+	const row = spannedCell?.row ?? event.data;
+
 	if (referenceSelectionMode.value) {
-		grid.selectRow(event.data);
-		emit("selectionChange", event.data);
+		grid.selectRow(row);
+		emit("selectionChange", row);
 		return;
 	}
 
 	if (mouseEvent?.shiftKey) {
-		grid.selectRow(event.data, {
+		grid.selectRow(row, {
 			resetMarkAnchor: false,
 		});
-		grid.markRangeToRow(event.data, mouseEvent.ctrlKey || mouseEvent.metaKey);
-		emit("selectionChange", event.data);
+		grid.markRangeToRow(row, mouseEvent.ctrlKey || mouseEvent.metaKey);
+		emit("selectionChange", row);
 		return;
 	}
 
-	const target = mouseEvent?.target;
-	if (!effectiveRowSelection.value && target instanceof HTMLTableCellElement && target.rowSpan > 1) {
-		// A click below the content of a merged cell reaches the row through the td.
-		const content = target.querySelector(":scope > [data-grid-row-index][data-grid-column-index]");
-		if (content) {
-			const rowIndex = getRowIndexFromElement(content);
-			const columnIndex = getColumnIndexFromElement(content);
-			if (rowIndex !== null && columnIndex !== null) {
-				grid.selectCell(event.data, rowIndex, columnIndex);
-				emit("cellChange", grid.selectedCell.value);
-			}
-		}
+	if (!effectiveRowSelection.value && spannedCell) {
+		grid.selectCell(row, spannedCell.rowIndex, spannedCell.columnIndex);
+		emit("cellChange", grid.selectedCell.value);
 	}
 
 	if (mouseEvent?.ctrlKey || mouseEvent?.metaKey) {
-		grid.selectRow(event.data);
-		grid.toggleRowMark(event.data);
-		emit("selectionChange", event.data);
+		grid.selectRow(row);
+		if (spannedCell) {
+			grid.toggleRowMarks(spannedCell.groupRows);
+		} else {
+			grid.toggleRowMark(row);
+		}
+		emit("selectionChange", row);
 		return;
 	}
 
@@ -1187,8 +1201,8 @@ const onRowClick = (event: {
 		grid.clearMarkedRows();
 	}
 
-	grid.selectRow(event.data);
-	emit("selectionChange", event.data);
+	grid.selectRow(row);
+	emit("selectionChange", row);
 };
 
 const onCellClick = (
@@ -1197,7 +1211,11 @@ const onCellClick = (
 	columnIndex: number,
 	event: MouseEvent,
 ): void => {
-	if (effectiveRowSelection.value) {
+	const column = props.columns[columnIndex];
+	const spannedCell = column
+		&& rowSpanFields.value.has(column.field)
+		&& rowSpanStartIndices.value[rowIndex + 1] === rowIndex;
+	if (effectiveRowSelection.value || spannedCell) {
 		return;
 	}
 
@@ -1265,6 +1283,14 @@ const resolveCellPassThrough = (
 			const classes = row
 				? resolveConfiguredBodyClass(column, row)
 				: [];
+
+			if (
+				typeof rowIndex === "number"
+				&& rowSpanFields.value.has(column.field)
+				&& fullyMarkedRowSpanStarts.value.has(rowIndex)
+			) {
+				classes.push("crud-grid-cell-span-marked");
+			}
 
 			if (
 				!effectiveRowSelection.value
@@ -1437,6 +1463,51 @@ const getRowIndexFromElement = (target: Element): number | null => {
 	return index >= 0 && index < grid.rows.value.length ? index : null;
 };
 
+const resolveSpannedCellAtPointer = (event: MouseEvent): {
+	row: TModel;
+	rowIndex: number;
+	columnIndex: number;
+	groupRows: TModel[];
+} | null => {
+	const cell = event.target instanceof Element ? event.target.closest("td[rowspan]") : null;
+	if (!(cell instanceof HTMLTableCellElement) || cell.rowSpan < 2) {
+		return null;
+	}
+
+	const content = cell.querySelector(":scope > [data-grid-row-index][data-grid-column-index]");
+	const owner = cell.parentElement;
+	if (!content || !(owner instanceof HTMLTableRowElement)) {
+		return null;
+	}
+
+	const start = getRowIndexFromElement(content);
+	const columnIndex = getColumnIndexFromElement(content);
+	if (start === null || columnIndex === null) {
+		return null;
+	}
+
+	// The browser dispatches clicks to the row that owns the merged cell.
+	// Use the rendered row boundaries to find the line beneath the pointer.
+	let rowIndex = start;
+	let next = owner.nextElementSibling;
+	while (
+		rowIndex < start + cell.rowSpan - 1
+		&& next instanceof HTMLTableRowElement
+		&& event.clientY >= next.getBoundingClientRect().top
+	) {
+		rowIndex += 1;
+		next = next.nextElementSibling;
+	}
+
+	const row = grid.rows.value[rowIndex];
+	return row ? {
+		row,
+		rowIndex,
+		columnIndex,
+		groupRows: grid.rows.value.slice(start, start + cell.rowSpan),
+	} : null;
+};
+
 const resolveContextTarget = (event: MouseEvent): {
 	row: TModel;
 	rowIndex: number;
@@ -1452,6 +1523,11 @@ const resolveContextTarget = (event: MouseEvent): {
 
 	if (target.closest(".crud-grid-context-menu") !== null) {
 		return null;
+	}
+
+	const spannedCell = resolveSpannedCellAtPointer(event);
+	if (spannedCell) {
+		return spannedCell;
 	}
 
 	const rowIndex = getRowIndexFromElement(target);
@@ -2943,7 +3019,8 @@ defineExpose<CollectionGridExpose>({
 	width: 100%;
 }
 
-:deep(.crud-grid-row-marked > td:where(:not([rowspan]))) {
+:deep(.crud-grid-row-marked > td:where(:not([rowspan]))),
+:deep(.p-datatable-tbody > tr.crud-grid-row-marked > td[rowspan].crud-grid-cell-span-marked) {
 	background-color: rgb(254 249 195) !important;
 }
 

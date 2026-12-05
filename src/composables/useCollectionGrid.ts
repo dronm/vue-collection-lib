@@ -328,6 +328,17 @@ export const useCollectionGrid = <
 		setMarkedKeys(next);
 	};
 
+	const toggleRowMarks = (targetRows: readonly TModel[]): void => {
+		const keys = targetRows.map(rowKey);
+		const next = new Set(markedKeySet.value);
+		if (keys.every((key) => next.has(key))) {
+			keys.forEach((key) => next.delete(key));
+		} else {
+			keys.forEach((key) => next.add(key));
+		}
+		setMarkedKeys(next);
+	};
+
 	const markAllVisibleRows = (): void => {
 		const next = new Set(markedKeySet.value);
 		rows.value.forEach((row) => {
@@ -796,6 +807,7 @@ export const useCollectionGrid = <
 		isRowMarked,
 		clearMarkedRows,
 		toggleRowMark,
+		toggleRowMarks,
 		markRangeToRow,
 		markAllVisibleRows,
 		setSearchCriteria,
