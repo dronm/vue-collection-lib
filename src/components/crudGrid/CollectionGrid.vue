@@ -1162,6 +1162,20 @@ const onRowClick = (event: {
 		return;
 	}
 
+	const target = mouseEvent?.target;
+	if (!effectiveRowSelection.value && target instanceof HTMLTableCellElement && target.rowSpan > 1) {
+		// A click below the content of a merged cell reaches the row through the td.
+		const content = target.querySelector(":scope > [data-grid-row-index][data-grid-column-index]");
+		if (content) {
+			const rowIndex = getRowIndexFromElement(content);
+			const columnIndex = getColumnIndexFromElement(content);
+			if (rowIndex !== null && columnIndex !== null) {
+				grid.selectCell(event.data, rowIndex, columnIndex);
+				emit("cellChange", grid.selectedCell.value);
+			}
+		}
+	}
+
 	if (mouseEvent?.ctrlKey || mouseEvent?.metaKey) {
 		grid.selectRow(event.data);
 		grid.toggleRowMark(event.data);
