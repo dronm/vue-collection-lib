@@ -310,9 +310,11 @@ const grid = useCollectionGrid<TModel, TKey, TNew, TUpd, TDetailModel>({
 	canEvict: () => !inlineEditing.value,
 });
 
+const windowedTable = computed(() => grid.isInfinite.value && props.infiniteScroll?.virtual === false);
+
 // A virtualized slice can start inside a group, and inline editors need every cell.
 const rowSpanGroupField = computed(() =>
-	grid.isInfinite.value || props.editMode === "inline" || !props.rowSpan?.fields.length
+	(grid.isInfinite.value && !windowedTable.value) || props.editMode === "inline" || !props.rowSpan?.fields.length
 		? undefined
 		: props.rowSpan.groupField,
 );
@@ -333,6 +335,16 @@ const rowSpanStartIndices = computed(() => {
 		}
 		return startIndex;
 	});
+});
+
+const groupStarts = computed(() => {
+	const starts = new Set<TModel>();
+	rowSpanStartIndices.value.forEach((start, index) => {
+		if (start === index) {
+			starts.add(grid.rows.value[index]!);
+		}
+	});
+	return starts;
 });
 
 const fullyMarkedRowSpanStarts = computed(() => {
@@ -392,14 +404,38 @@ let pendingInfiniteReset = false;
 let infiniteInitialLoadRevision = 0;
 
 const getInfiniteScroller = (): VirtualScrollerMethods | null => {
+	if (windowedTable.value) {
+		return null;
+	}
 	return tableRef.value?.getVirtualScrollerRef?.() ?? null;
 };
 
 const getInfiniteScrollElement = (): HTMLElement | null => {
+	if (windowedTable.value) {
+		return rootEl.value?.querySelector<HTMLElement>("[data-pc-section='tablecontainer'], .p-datatable-table-container") ?? null;
+	}
 	return rootEl.value?.querySelector<HTMLElement>("[data-pc-name='virtualscroller'], .p-virtualscroller") ?? null;
 };
 
 const getInfiniteViewport = (): { first: number; last: number } => {
+	if (windowedTable.value) {
+		const container = getInfiniteScrollElement();
+		const rows = container?.querySelectorAll<HTMLElement>("tbody > tr");
+		if (container && rows?.length && container.clientHeight > 0) {
+			const bounds = container.getBoundingClientRect();
+			const top = bounds.top + (container.querySelector("thead")?.offsetHeight ?? 0);
+			const bottom = bounds.bottom - (container.querySelector("tfoot")?.offsetHeight ?? 0);
+			let first = 0;
+			while (first < rows.length - 1 && rows[first]!.getBoundingClientRect().bottom <= top) {
+				first++;
+			}
+			let last = first;
+			while (last < rows.length && rows[last]!.getBoundingClientRect().top < bottom) {
+				last++;
+			}
+			return { first, last };
+		}
+	}
 	const viewport = getInfiniteScroller()?.getRenderedRange?.().viewport;
 	if (viewport && Number.isFinite(viewport.first) && Number.isFinite(viewport.last) && viewport.last > viewport.first) {
 		return { first: Math.max(0, viewport.first), last: Math.max(viewport.first, viewport.last) };
@@ -495,8 +531,14 @@ const onInfiniteScrollIndexChange = (event: VirtualScrollerScrollIndexChangeEven
 	scheduleInfiniteViewportCheck();
 };
 
+const onTableScroll = (event: Event): void => {
+	if (windowedTable.value && event.target === getInfiniteScrollElement()) {
+		onInfiniteScroll(event);
+	}
+};
+
 const infiniteVirtualScrollerOptions = computed(() => {
-	if (!grid.isInfinite.value) {
+	if (!grid.isInfinite.value || windowedTable.value) {
 		return undefined;
 	}
 	return {
@@ -546,6 +588,9 @@ watch(grid.rows, (rows, previousRows) => {
 	const anchorKey = anchorRow ? JSON.stringify(props.getKey(anchorRow)) : null;
 	const nextAnchorIndex = anchorKey === null ? -1 : rows.findIndex((row) => JSON.stringify(props.getKey(row)) === anchorKey);
 	const element = getInfiniteScrollElement();
+	const previousAnchorTop = windowedTable.value
+		? element?.querySelectorAll("tbody > tr")[viewport.first]?.getBoundingClientRect().top
+		: undefined;
 	const previousTop = element?.scrollTop ?? viewport.first * infiniteItemSize.value;
 	const change = grid.infiniteChange.value;
 	const reset = change?.kind === "reset" || previousRows.length === 0;
@@ -564,13 +609,18 @@ watch(grid.rows, (rows, previousRows) => {
 		const scrollElement = getInfiniteScrollElement();
 		if (scrollElement) {
 			const left = scrollElement.scrollLeft;
+			const anchorTop = previousAnchorTop !== undefined && !reset && nextAnchorIndex >= 0
+				? scrollElement.querySelectorAll("tbody > tr")[nextAnchorIndex]?.getBoundingClientRect().top
+				: undefined;
 			scroller?.scrollTo?.({ top, left, behavior: "auto" });
 			// Also assign offsets for environments without Element.scrollTo support.
-			scrollElement.scrollTop = top;
+			scrollElement.scrollTop = anchorTop !== undefined && previousAnchorTop !== undefined
+				? scrollElement.scrollTop + anchorTop - previousAnchorTop
+				: top;
 		} else {
 			scroller?.scrollToIndex?.(Math.floor(top / infiniteItemSize.value));
 		}
-		lastInfiniteScrollTop = top;
+		lastInfiniteScrollTop = scrollElement?.scrollTop ?? top;
 		const first = Math.floor(top / infiniteItemSize.value);
 		infiniteViewport.value = { first, last: first + Math.max(1, viewport.last - viewport.first) };
 		if (reset) {
@@ -822,6 +872,10 @@ const resolveRowClass = (row: TModel): string => {
 		...normalizeRowClass(props.getRowClass?.(row)),
 		...normalizeRowClass(hierarchy.rowClass(row)),
 	];
+
+	if (groupStarts.value.has(row)) {
+		classes.push("crud-grid-group-start");
+	}
 
 	if (hierarchy.enabled.value) {
 		classes.push(
@@ -2544,6 +2598,7 @@ defineExpose<CollectionGridExpose>({
 <template>
 	<div
 		ref="rootEl"
+		@scroll.capture="onTableScroll"
 		:class="[
 			'outline-none',
 			grid.isInfinite.value ? 'crud-grid-infinite' : '',
@@ -2718,6 +2773,12 @@ defineExpose<CollectionGridExpose>({
 		>
 			{{ t("Grid.infinite.previous") }}
 		</div>
+
+		<slot
+			name="selection-summary"
+			:rows="grid.markedRows.value"
+			:clear="grid.clearMarkedRows"
+		/>
 
 		<DataTable
 			:key="columnLayout.tableRevision.value"

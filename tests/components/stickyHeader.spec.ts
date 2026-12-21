@@ -334,3 +334,27 @@ describe("CollectionGrid sticky headers", () => {
 		expect(table.props("scrollHeight")).toBe(expected);
 	});
 });
+
+it("merges a group across cursor chunks and marks its lines in windowed mode", async () => {
+	const rows = records.map((row) => ({ ...row, name: row.id <= 3 ? "A" : "B" }));
+	const { wrapper, table } = await mountCollection({
+		infiniteScroll: { virtual: false, separateCursor: true, keyFields: ["id"], chunkSize: 2, prefetchRows: 1 },
+		defaultSorter: [{ f: "id", d: "a" }],
+		rowSpan: { groupField: "name", fields: ["name"] },
+		api: {
+			list: async (params: CollectionParams) => ({
+				rows: params.cursor ? rows.slice(2, 4) : rows.slice(0, 3),
+				agg: { tot_count: 4 },
+			}),
+		},
+	});
+	expect(table.props("virtualScrollerOptions")).toBeNull();
+	expect(table.props("paginator")).toBe(false);
+	const container = wrapper.get<HTMLElement>('[data-pc-section="tablecontainer"]');
+	container.element.scrollTop = 80;
+	await container.trigger("scroll");
+	await flushPromises();
+	const cell = wrapper.get('tbody td[rowspan="3"]');
+	await cell.trigger("click", { ctrlKey: true });
+	expect((wrapper.vm as unknown as CollectionGridExpose).getMarkedRows()).toHaveLength(3);
+});

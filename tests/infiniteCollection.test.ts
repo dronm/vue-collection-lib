@@ -71,7 +71,11 @@ const fixture = (config: Partial<InfiniteScrollOptions<Row>> = {}) => {
 		list: async (request?: CollectionParams): Promise<CollectionResponse<Row>> => {
 			assert.ok(request);
 			calls.push(structuredClone(request));
-			return query(request);
+			const response = query(request);
+			if (request.cursor) {
+				response.rows = query({ ...request, where: request.cursor }).rows;
+			}
+			return response;
 		},
 	};
 	const options = shallowRef<InfiniteScrollOptions<Row> | undefined>({ keyFields: ["id"], chunkSize: 2, maxCachedChunks: 2, ...config });
@@ -342,4 +346,18 @@ test("disposal suppresses pending responses and configuration failures are expli
 		const invalidViewport = fixture(options);
 		await assert.rejects(invalidViewport.loader.load(), /itemSize|scrollHeight/);
 	}
+});
+
+test("separate cursors skip totals only on scrolling and refresh anchored totals", async () => {
+	const f = fixture({ separateCursor: true });
+	await f.loader.load();
+	f.source.push({ id: 13, rank: 13 });
+	await f.loader.loadNext();
+	assert.ok(f.calls.at(-1)?.cursor);
+	assert.equal(f.calls.at(-1)?.where, undefined);
+	assert.equal(f.calls.at(-1)?.skip_totals, true);
+	assert.equal(f.agg.value.tot_count, 12);
+	await f.loader.refresh(f.rows.value[1]);
+	assert.equal(f.calls.at(-1)?.skip_totals, false);
+	assert.equal(f.agg.value.tot_count, 13);
 });

@@ -548,7 +548,9 @@ export const useCollectionGrid = <
 	const setSorter = (newSorter: CollectionSorter[]): void => {
 		sorter.value = newSorter;
 		first.value = 0;
-		clearMarkedRows();
+		if (!isInfinite.value || infiniteConfig.value?.virtual !== false) {
+			clearMarkedRows();
+		}
 	};
 
 	const selectRow = (

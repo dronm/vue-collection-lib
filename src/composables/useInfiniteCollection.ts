@@ -144,7 +144,7 @@ export const useInfiniteCollection = <TModel extends object, TKey>(
 		}
 	};
 
-	const requestParams = (boundary?: CollectionWhere, before = false): CollectionParams => {
+	const requestParams = (boundary?: CollectionWhere, before = false, scrolling = false): CollectionParams => {
 		const config = configuration();
 		const base = copyParams(options.params.value);
 		return {
@@ -155,7 +155,9 @@ export const useInfiniteCollection = <TModel extends object, TKey>(
 				...item,
 				d: before ? item.d === SortDirect.ASC ? SortDirect.DESC : SortDirect.ASC : item.d,
 			})),
-			...(boundary ? { where: combineWhere(base.where, boundary) } : {}),
+			...(config.separateCursor
+				? { cursor: boundary, skip_totals: scrolling }
+				: boundary ? { where: combineWhere(base.where, boundary) } : {}),
 		};
 	};
 
@@ -259,7 +261,7 @@ export const useInfiniteCollection = <TModel extends object, TKey>(
 				visibleLast = 0;
 				hasPrevious.value = reverse ? response.rows.length > size : Boolean(anchorCursor && rows.length > 0);
 				hasNext.value = reverse ? false : response.rows.length > size;
-				if (!anchorCursor) {
+				if (!anchorCursor || configuration().separateCursor) {
 					options.agg.value = { ...response.agg };
 				}
 				publish(anchorCursor ? "refresh" : "reset");
@@ -330,7 +332,7 @@ export const useInfiniteCollection = <TModel extends object, TKey>(
 		request.promise = (async () => {
 			try {
 				const size = configuration().chunkSize;
-				const response = await options.api.list(requestParams(boundary, direction === "before"));
+				const response = await options.api.list(requestParams(boundary, direction === "before", true));
 				if (!current(epoch, querySignature)) {
 					return;
 				}

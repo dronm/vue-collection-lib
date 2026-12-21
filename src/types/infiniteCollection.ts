@@ -1,5 +1,9 @@
 /** Opt-in keyset scrolling. Existing grids remain paginated when this is absent. */
 export interface InfiniteScrollOptions<TModel extends object = Record<string, unknown>> {
+	/** Render the entire bounded cache to support native merged cells. */
+	virtual?: boolean;
+	/** API accepts cursor and skip_totals independently of the filter. */
+	separateCursor?: boolean;
 	/** Unique server fields appended to the active sorting. Grids default to dataKey. */
 	keyFields?: readonly string[];
 	/** Rows retained from each request; the library requests one extra row. Default: 100. */

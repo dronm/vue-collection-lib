@@ -61,6 +61,8 @@ export interface SortField {
 }
 
 export interface CollectionParams {
+	cursor?: CollectionWhere;
+	skip_totals?: boolean;
 	filter?: CollectionFilter[];
 	/** Opt-in grouped conditions supported by modelbind's CollectionParamsWithWhere. */
 	where?: CollectionWhere;
