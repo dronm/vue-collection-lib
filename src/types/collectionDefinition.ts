@@ -1,6 +1,6 @@
 import type { GenericSchema } from "valibot";
 
-import type { CollectionParams, CollectionSorter } from "./collection";
+import type { ExcelExport, CollectionParams, CollectionSorter } from "./collection";
 import type { InfiniteScrollOptions } from "./infiniteCollection";
 import type {
 	CollectionGridApi,
@@ -49,6 +49,7 @@ export interface CollectionDefinition<
 	/** Expand the table, or fit by adjusting the adjacent column. Defaults to expand. */
 	columnResizeMode?: GridColumnResizeMode;
 	/** Opt in to buffered cursor scrolling. Omit to retain ordinary pagination. */
+	excelExport?: ExcelExport<TModel>;
 	infiniteScroll?: InfiniteScrollOptions<TModel>;
 	showCommandShortcuts?: boolean;
 }

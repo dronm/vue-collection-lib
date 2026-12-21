@@ -11,6 +11,8 @@ import {
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter, type RouteLocationRaw } from "vue-router";
 
+import Menu from "primevue/menu";
+import { stableCollectionSorter } from "../../utils/collectionCursor";
 import Button from "primevue/button";
 import Column, {
 	type ColumnPassThroughMethodOptions,
@@ -25,6 +27,7 @@ import GridCellValue from "./GridCellValue.vue";
 import { useWSManager } from "../../api/wsProvider";
 import {
 	SortDirect,
+	type ExcelExport,
 	type CollectionParams,
 	type CollectionSorter,
 } from "../../types/collection";
@@ -115,6 +118,7 @@ const props = withDefaults(defineProps<{
 	/** Enable column resizing and field-keyed persistence through stateKey. */
 	resizableColumns?: boolean;
 	columnResizeMode?: GridColumnResizeMode;
+	excelExport?: ExcelExport<TModel>;
 	infiniteScroll?: InfiniteScrollOptions<TModel>;
 	/** Merge these columns and the group key across adjacent rows with the same key. */
 	rowSpan?: {
@@ -309,6 +313,55 @@ const grid = useCollectionGrid<TModel, TKey, TNew, TUpd, TDetailModel>({
 	infiniteScroll: computed(() => props.infiniteScroll),
 	canEvict: () => !inlineEditing.value,
 });
+
+const excelMenu = ref<InstanceType<typeof Menu> | null>(null);
+const exporting = ref(false);
+const exportError = ref("");
+const downloadExcel = async (markedOnly: boolean): Promise<void> => {
+	const marked = markedOnly ? [...grid.markedRows.value] : null;
+	if (!props.excelExport || exporting.value || marked?.length === 0) {
+		return;
+	}
+	exporting.value = true;
+	exportError.value = "";
+	try {
+		const { filter, where, sorter } = grid.requestParams.value;
+		const result = await props.excelExport({
+			filter,
+			where,
+			sorter: props.infiniteScroll
+				? stableCollectionSorter(sorter, props.infiniteScroll.keyFields ?? [props.dataKey])
+				: sorter,
+		}, marked);
+		const link = document.createElement("a");
+		const url = URL.createObjectURL(result.file);
+		link.href = url;
+		link.download = result.filename;
+		document.body.append(link);
+		try {
+			link.click();
+		} finally {
+			link.remove();
+			window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+		}
+	} catch (error: unknown) {
+		exportError.value = errorText(error);
+	} finally {
+		exporting.value = false;
+	}
+};
+
+const excelItems = computed(() => [
+	{
+		label: t("Grid.excel.all"),
+		command: () => downloadExcel(false),
+	},
+	{
+		label: t("Grid.excel.marked", { count: grid.markedRows.value.length }),
+		disabled: !grid.markedRows.value.length,
+		command: () => downloadExcel(true),
+	},
+]);
 
 const windowedTable = computed(() => grid.isInfinite.value && props.infiniteScroll?.virtual === false);
 
@@ -2620,7 +2673,26 @@ defineExpose<CollectionGridExpose>({
 			:commands="visibleCommands"
 			:showShortcuts="props.showCommandShortcuts"
 			@command="executeCommand"
-		/>
+		>
+			<template v-if="props.excelExport && !referenceSelectionMode">
+				<Button
+					icon="pi pi-file-excel"
+					severity="success"
+					size="small"
+					outlined
+					:title="t('Grid.excel.all')"
+					:aria-label="t('Grid.excel.all')"
+					aria-haspopup="menu"
+					:loading="exporting"
+					:disabled="exporting || grid.loading.value || inlineEditing"
+					@click="excelMenu?.toggle($event)"
+				/>
+				<Menu ref="excelMenu" :model="excelItems" popup />
+			</template>
+		</GridCommandPanel>
+		<div v-if="exportError" role="alert" class="mb-2 text-red-600">
+			{{ t("Grid.excel.failed") }} {{ exportError }}
+		</div>
 
 		<CollectionBreadcrumbs
 			v-if="hierarchy.enabled.value && hierarchy.viewMode.value === 'hierarchy'"

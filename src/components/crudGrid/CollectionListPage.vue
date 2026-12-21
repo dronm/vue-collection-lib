@@ -36,6 +36,7 @@ const { t } = useI18n();
 			:scrollHeight="props.collection.scrollHeight"
 			:resizableColumns="props.collection.resizableColumns"
 			:columnResizeMode="props.collection.columnResizeMode"
+			:excelExport="props.collection.excelExport"
 			:infiniteScroll="props.collection.infiniteScroll"
 			:showCommandShortcuts="props.collection.showCommandShortcuts ?? true"
 		/>

@@ -11,6 +11,11 @@ const en = {
 		},
 	},
 	Grid: {
+		excel: {
+			all: "Export to Excel",
+			marked: "Export marked rows to Excel ({count})",
+			failed: "Excel export failed.",
+		},
 		infinite: {
 			loading: "Loading more records...",
 			previous: "Loading previous records...",

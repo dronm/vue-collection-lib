@@ -771,6 +771,7 @@ export const useCollectionGrid = <
 	watch(requestParams, saveState, { deep: true });
 
 	return {
+		requestParams,
 		rows,
 		agg,
 		searchCriteria,

@@ -11,6 +11,11 @@ const ru = {
 		},
 	},
 	Grid: {
+		excel: {
+			all: "Выгрузить в Excel",
+			marked: "Выгрузить отмеченные в Excel ({count})",
+			failed: "Не удалось выгрузить в Excel.",
+		},
 		infinite: {
 			loading: "Загрузка следующих записей...",
 			previous: "Загрузка предыдущих записей...",

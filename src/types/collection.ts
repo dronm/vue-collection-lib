@@ -60,6 +60,11 @@ export interface SortField {
 	isAscending: boolean;
 }
 
+export type ExcelExport<TModel> = (
+	params: Pick<CollectionParams, "filter" | "where" | "sorter">,
+	marked: readonly TModel[] | null,
+) => Promise<{ file: Blob; filename: string }>;
+
 export interface CollectionParams {
 	cursor?: CollectionWhere;
 	skip_totals?: boolean;

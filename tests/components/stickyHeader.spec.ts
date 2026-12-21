@@ -107,7 +107,7 @@ const mountCollection = async (
 	const global = {
 		plugins: [router, i18n, [PrimeVue, { unstyled: true }]],
 		stubs: {
-			GridCommandPanel: true,
+			GridCommandPanel: !options.excelExport,
 			GridSearchPanel: true,
 			GridSearchDialog: true,
 			Dialog: true,
@@ -116,7 +116,7 @@ const mountCollection = async (
 	const wrapper = asPage
 		? mount(CollectionListPage, { props: { collection }, attachTo: document.body, global })
 		: mount(CollectionGrid, {
-			props: { ...collection, showCommandPanel: false },
+			props: { ...collection, showCommandPanel: Boolean(options.excelExport) },
 			attachTo: document.body,
 			global,
 		});
@@ -357,4 +357,38 @@ it("merges a group across cursor chunks and marks its lines in windowed mode", a
 	const cell = wrapper.get('tbody td[rowspan="3"]');
 	await cell.trigger("click", { ctrlKey: true });
 	expect((wrapper.vm as unknown as CollectionGridExpose).getMarkedRows()).toHaveLength(3);
+});
+
+it("exports the full filter or explicitly marked rows without pagination", async () => {
+	const excelExport = vi.fn(async () => ({ file: new Blob(["test"]), filename: "lines.xlsx" }));
+	const linkClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+	const originalURL = URL;
+	vi.stubGlobal("URL", class extends originalURL {
+		static createObjectURL = () => "blob:test";
+		static revokeObjectURL = () => {};
+	});
+	const filter = [{ f: { id: { o: "g", v: 0 } } }];
+	const { wrapper } = await mountCollection({
+		excelExport,
+		baseParams: { filter },
+		defaultSorter: [{ f: "name", d: "a" }],
+		infiniteScroll: { virtual: false, keyFields: ["id"], chunkSize: 10 },
+	});
+	const button = wrapper.get('button[aria-label="Export to Excel"]');
+	await button.trigger("click");
+	await flushPromises();
+	const item = (index: number): HTMLElement =>
+		document.querySelectorAll<HTMLElement>('[role="menuitem"]')[index]!;
+	expect(item(1).getAttribute("aria-disabled")).toBe("true");
+	item(0).querySelector("a")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+	await flushPromises();
+	const params = { filter, where: undefined, sorter: [{ f: "name", d: "a" }, { f: "id", d: "a" }] };
+	expect(excelExport).toHaveBeenCalledWith(params, null);
+	await wrapper.get('[data-grid-row-index="1"][data-grid-column-index="0"]').trigger("click", { ctrlKey: true });
+	await button.trigger("click");
+	await flushPromises();
+	item(1).querySelector("a")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+	await flushPromises();
+	expect(excelExport).toHaveBeenLastCalledWith(params, [records[1]]);
+	expect(linkClick).toHaveBeenCalledTimes(2);
 });

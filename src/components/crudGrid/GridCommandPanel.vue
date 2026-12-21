@@ -41,6 +41,7 @@ const buttonLabel = (command: GridCommandPanelItem): string => {
 			size="small"
 			@click="emit('command', command.name)"
 		/>
+		<slot />
 	</div>
 </template>
 
