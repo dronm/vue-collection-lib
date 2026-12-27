@@ -132,6 +132,10 @@ const props = withDefaults(defineProps<{
 	contextCommands?: GridCommand<TModel, TKey>[];
 	contextCommandsMode?: GridCommandListMode;
 	showContextMenu?: boolean;
+	/** Keep menus inside a native modal dialog when it owns this grid. */
+	contextMenuTarget?: HTMLElement;
+	/** Local list APIs can return all rows in a single request. */
+	showPaginator?: boolean;
 	editMode?: GridEditMode;
 	routes?: GridRouteConfig<TModel>;
 	/**
@@ -166,6 +170,7 @@ const props = withDefaults(defineProps<{
 	commandsMode: "replace",
 	contextCommandsMode: "replace",
 	showContextMenu: true,
+	showPaginator: true,
 	autoDelete: true,
 	confirmDelete: true,
 	autoRefreshOnCrud: true,
@@ -2801,7 +2806,7 @@ defineExpose<CollectionGridExpose>({
 			</template>
 		</Dialog>
 
-		<Teleport to="body">
+		<Teleport :to="props.contextMenuTarget ?? 'body'">
 			<div
 				v-if="contextMenuState.visible"
 				class="crud-grid-context-menu"
@@ -2860,7 +2865,7 @@ defineExpose<CollectionGridExpose>({
 			:dataKey="props.dataKey"
 			:loading="grid.loading.value"
 			:lazy="true"
-			:paginator="!grid.isInfinite.value"
+			:paginator="props.showPaginator && !grid.isInfinite.value"
 			:scrollable="tableScrollable"
 			:scrollHeight="tableScrollHeight"
 			:virtualScrollerOptions="infiniteVirtualScrollerOptions"
