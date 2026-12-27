@@ -2772,6 +2772,7 @@ defineExpose<CollectionGridExpose>({
 		</div>
 
 		<GridColumnsDialog
+			:appendTo="props.contextMenuTarget ?? 'body'"
 			v-if="props.configurableColumns"
 			v-model:visible="dialogOpen"
 			:columns="props.columns"
