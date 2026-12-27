@@ -380,3 +380,7 @@ The toolbar automatically adds Create group and an icon-only hierarchy/flat swit
 Inline creation receives structural initial values through `GridCreateContext` and forcibly merges them into the create payload. Page/tab create routes can accept the same context from `GridRouteConfig.create`.
 
 Default reference-picker eligibility is elements only. Configure `hierarchy.selectable` when groups are valid reference values.
+
+## Column visibility
+
+Enable `configurableColumns` to add the [column chooser](../../../docs/COLUMN_VISIBILITY.md) to the toolbar and context menu.

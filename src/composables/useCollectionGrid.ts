@@ -36,6 +36,8 @@ interface UseCollectionGridOptions<
 > {
 	api: CollectionGridApi<TModel, TKey, TNew, TUpd, TDetailModel>;
 	columns: Ref<GridColumn<TModel>[]>;
+	cursorColumns?: Ref<GridColumn<TModel>[]>;
+	persistColumnField?: Ref<boolean>;
 	getKey: (row: TModel) => TKey;
 	stateKey?: string;
 	initialParams?: CollectionParams;
@@ -176,7 +178,7 @@ export const useCollectionGrid = <
 		agg,
 		params: requestParams,
 		config: infiniteConfig,
-		columns: options.columns,
+		columns: options.cursorColumns ?? options.columns,
 		getKey: options.getKey,
 		canEvict: options.canEvict,
 	});
@@ -239,6 +241,7 @@ export const useCollectionGrid = <
 				? {
 					rowIndex: selectedCell.value.rowIndex,
 					columnIndex: selectedCell.value.columnIndex,
+					...(options.persistColumnField?.value ? { field: selectedCell.value.field } : {}),
 				}
 				: undefined,
 			searchCriteria: searchCriteria.value.map((item) => ({ ...item })),
@@ -247,6 +250,22 @@ export const useCollectionGrid = <
 
 	// Cursor movement can repeat many times before the browser paints. Persist
 	// only the latest position, keeping search, paging and marking writes immediate.
+	watch(options.columns, (columns, previous) => {
+		const cell = selectedCell.value;
+		if (!cell) {
+			return;
+		}
+		const positions = new Map(previous.map((column, index) => [column.field, index]));
+		const distance = (index: number): number => Math.abs((positions.get(columns[index].field) ?? index) - cell.columnIndex);
+		const sameField = columns.findIndex((column) => column.field === cell.field);
+		if (sameField === cell.columnIndex) {
+			return;
+		}
+		const index = sameField >= 0 ? sameField : columns.reduce((best, _, i) => distance(i) < distance(best) ? i : best, 0);
+		selectedCell.value = columns.length ? { ...cell, columnIndex: index, field: columns[index].field } : null;
+		scheduleSelectionSave();
+	});
+
 	const scheduleSelectionSave = (): void => {
 		if (!options.stateKey || selectionSaveTimer !== undefined) {
 			return;
@@ -414,7 +433,8 @@ export const useCollectionGrid = <
 		const savedCell = selectedCell.value ?? savedState?.selectedCell;
 		if (savedCell) {
 			const rowIndex = rows.value.indexOf(row);
-			const columnIndex = Math.min(
+			const restored = options.columns.value.findIndex((column) => column.field === savedCell.field);
+			const columnIndex = restored >= 0 ? restored : Math.min(
 				savedCell.columnIndex,
 				Math.max(options.columns.value.length - 1, 0),
 			);

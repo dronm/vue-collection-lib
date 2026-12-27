@@ -25,7 +25,16 @@ const en = {
 		empty: "No data",
 		loading: "Loading...",
 		copySuffix: "copy",
+		visibility: {
+			search: "Find a column",
+			all: "Show all",
+			defaults: "Restore defaults",
+			count: "Selected {n} of {total}",
+			cancel: "Cancel",
+			apply: "Apply",
+		},
 		commands: {
+			configureColumns: "Configure columns",
 			create: "Create",
 			edit: "Edit",
 			copy: "Copy",

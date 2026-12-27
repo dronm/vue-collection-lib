@@ -173,6 +173,7 @@ export const useGridColumnWidths = <TModel extends object>(options: GridColumnWi
 			}
 		}
 		if (Object.keys(next).length > 0) {
+			next = { ...widths.value, ...next };
 			widths.value = next;
 			writeGridColumnWidths(options.stateKey.value, next);
 		}

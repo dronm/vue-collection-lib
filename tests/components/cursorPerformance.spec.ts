@@ -132,7 +132,7 @@ describe("CollectionGrid cursor rendering and persistence", () => {
 	it("batches cursor persistence, skips repeated selection, and immediately persists marking", async () => {
 		const { wrapper, api, format } = await mountGrid(6, 3);
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-		const writes = vi.spyOn(sessionStorage, "setItem");
+		const writes = vi.spyOn(Storage.prototype, "setItem");
 		for (let index = 1; index < 6; index++) {
 			await cell(wrapper, index, 1).trigger("click");
 		}
@@ -168,7 +168,7 @@ describe("CollectionGrid cursor rendering and persistence", () => {
 	it("flushes the latest selection on pagehide and unmount without waiting for its timer", async () => {
 		const { wrapper } = await mountGrid(6, 3);
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-		const writes = vi.spyOn(sessionStorage, "setItem");
+		const writes = vi.spyOn(Storage.prototype, "setItem");
 		await cell(wrapper, 2, 1).trigger("click");
 		window.dispatchEvent(new Event("pagehide"));
 		expect(writes).toHaveBeenCalledTimes(1);

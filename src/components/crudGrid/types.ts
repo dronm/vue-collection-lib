@@ -100,6 +100,8 @@ export interface GridFooterConfig<TModel extends object> {
 }
 
 export interface GridColumn<TModel extends object> {
+	hidden?: boolean;
+	hideable?: boolean;
 	field: keyof TModel & string;
 	headerKey: string;
 	header?: string;
@@ -292,6 +294,7 @@ export interface SavedGridState {
 	markedKeys?: string[];
 	markAnchorKey?: string;
 	selectedCell?: {
+		field?: string;
 		rowIndex: number;
 		columnIndex: number;
 	};
@@ -319,5 +322,8 @@ export interface CollectionGridExpose {
 	getCurrentCell: () => GridCellPosition<any> | null;
 	getCurrentColumn: () => GridColumn<any> | null;
 	clearSearch: () => Promise<void>;
+	openColumnSettings: () => void;
+	resetColumnVisibility: () => void;
+	getVisibleColumns: () => GridColumn<any>[];
 	resetColumnWidths: () => Promise<void>;
 }

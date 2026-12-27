@@ -43,6 +43,8 @@ import {
 import CollectionBreadcrumbs from "./CollectionBreadcrumbs.vue";
 import GridCommandPanel from "./GridCommandPanel.vue";
 import GridFieldEditor from "./GridFieldEditor.vue";
+import GridColumnsDialog from "./GridColumnsDialog.vue";
+import { useGridColumnVisibility } from "../../composables/useGridColumnVisibility";
 import GridSearchDialog from "./GridSearchDialog.vue";
 import GridSearchPanel from "./GridSearchPanel.vue";
 import {
@@ -116,6 +118,7 @@ const props = withDefaults(defineProps<{
 	/** Viewport height used by sticky headers and infinite scrolling. */
 	scrollHeight?: string;
 	/** Enable column resizing and field-keyed persistence through stateKey. */
+	configurableColumns?: boolean;
 	resizableColumns?: boolean;
 	columnResizeMode?: GridColumnResizeMode;
 	excelExport?: ExcelExport<TModel>;
@@ -266,7 +269,7 @@ const effectiveRowSelection = computed(() => {
 	return props.rowSelection || referenceSelectionMode.value;
 });
 
-const columnsRef = computed(() => props.columns);
+const { visibleColumns, dialogOpen, openColumnSettings, applyVisibility } = useGridColumnVisibility<TModel>(props, inlineEditing);
 const hierarchyConfigRef = computed(() => props.hierarchy);
 const dataKeyRef = computed(() => props.dataKey);
 const stateKeyRef = computed(() => props.stateKey);
@@ -307,7 +310,9 @@ const baseParamsRef = computed<CollectionParams | undefined>(() => {
 
 const grid = useCollectionGrid<TModel, TKey, TNew, TUpd, TDetailModel>({
 	api: props.api,
-	columns: columnsRef,
+	columns: visibleColumns,
+	cursorColumns: computed(() => props.columns),
+	persistColumnField: computed(() => props.configurableColumns),
 	getKey: props.getKey,
 	stateKey: props.stateKey,
 	baseParams: baseParamsRef,
@@ -441,7 +446,7 @@ const tableScrollHeight = computed(() => {
 
 const columnLayout = useGridColumnWidths({
 	root: rootEl,
-	columns: computed(() => props.columns),
+	columns: visibleColumns,
 	enabled: computed(() => props.resizableColumns),
 	mode: computed(() => props.columnResizeMode),
 	stateKey: computed(() => props.stateKey),
@@ -774,6 +779,7 @@ const visibleCommands = computed(() => {
 		t,
 		props.commandsMode,
 		props.resizableColumns,
+		props.configurableColumns,
 	);
 
 	if (hierarchy.enabled.value) {
@@ -838,10 +844,11 @@ const visibleCommands = computed(() => {
 			return command.name === "search"
 				|| command.name === "refresh"
 				|| command.name === "toggleHierarchyView"
+				|| command.name === "configureColumns"
 				|| command.name === "resetColumnWidths";
 		});
 	}
-	commands = commands.filter((command) => command.name !== "resetColumnWidths" || props.resizableColumns);
+	commands = commands.filter((command) => (command.name !== "resetColumnWidths" || props.resizableColumns) && (command.name !== "configureColumns" || props.configurableColumns));
 
 	if (inlineEditing.value) {
 		commands = commands.map((command) => ({
@@ -881,7 +888,8 @@ const buildContextMenuItems = (row: TModel | null): ContextMenuItem[] => {
 		t,
 		mode,
 		props.resizableColumns,
-	).filter((command) => command.name !== "resetColumnWidths" || props.resizableColumns).map((command) => {
+		props.configurableColumns,
+	).filter((command) => (command.name !== "resetColumnWidths" || props.resizableColumns) && (command.name !== "configureColumns" || props.configurableColumns)).map((command) => {
 		const label = command.shortcut
 			? `${command.label} (${command.shortcut})`
 			: command.label;
@@ -1323,7 +1331,7 @@ const onCellClick = (
 	columnIndex: number,
 	event: MouseEvent,
 ): void => {
-	const column = props.columns[columnIndex];
+	const column = visibleColumns.value[columnIndex];
 	const spannedCell = column
 		&& rowSpanFields.value.has(column.field)
 		&& rowSpanStartIndices.value[rowIndex + 1] === rowIndex;
@@ -1384,7 +1392,7 @@ const resolveCellPassThrough = (
 		columnResizer: () => props.columnResizeMode === "fit"
 			&& props.editMode === "inline"
 			&& !referenceSelectionMode.value
-			&& columnIndex === props.columns.length - 1
+			&& columnIndex === visibleColumns.value.length - 1
 			? { style: { display: "none" } }
 			: rowSpanGroupField.value === undefined
 				? undefined
@@ -1539,7 +1547,7 @@ const getColumnIndexFromElement = (target: Element): number | null => {
 		const indexRaw = indexedElement.getAttribute("data-grid-column-index");
 		const index = Number(indexRaw);
 
-		if (Number.isInteger(index) && index >= 0 && index < props.columns.length) {
+		if (Number.isInteger(index) && index >= 0 && index < visibleColumns.value.length) {
 			return index;
 		}
 	}
@@ -1955,7 +1963,7 @@ const restoreSelectionAfterInlineCreate = (): void => {
 		return;
 	}
 
-	const firstEditableColumn = props.columns.findIndex((column) => column.editable);
+	const firstEditableColumn = visibleColumns.value.findIndex((column) => column.editable);
 	grid.selectCell(firstRow, 0, Math.max(firstEditableColumn, 0));
 };
 
@@ -2000,7 +2008,7 @@ const startInlineCreate = async (
 	originalRows.set(row, cloneGridRow(row));
 	editingRows.value = [row];
 
-	const firstEditableColumn = props.columns.findIndex((column) => column.editable);
+	const firstEditableColumn = visibleColumns.value.findIndex((column) => column.editable);
 	if (effectiveRowSelection.value || firstEditableColumn < 0) {
 		grid.selectRow(row);
 	} else {
@@ -2248,6 +2256,10 @@ const executeCommand = async (
 		return;
 	}
 
+	if (name === "configureColumns") {
+		openColumnSettings();
+		return;
+	}
 	if (name === "resetColumnWidths") {
 		await columnLayout.resetColumnWidths();
 		return;
@@ -2642,6 +2654,9 @@ const focus = async (): Promise<void> => {
 };
 
 defineExpose<CollectionGridExpose>({
+	openColumnSettings,
+	resetColumnVisibility: () => applyVisibility(),
+	getVisibleColumns: () => [...visibleColumns.value],
 	resetColumnWidths: columnLayout.resetColumnWidths,
 	load,
 	focus,
@@ -2756,6 +2771,13 @@ defineExpose<CollectionGridExpose>({
 			/>
 		</div>
 
+		<GridColumnsDialog
+			v-if="props.configurableColumns"
+			v-model:visible="dialogOpen"
+			:columns="props.columns"
+			:selected="visibleColumns.map((column) => column.field)"
+			@apply="applyVisibility"
+		/>
 		<GridSearchDialog
 			v-model:visible="searchDialogVisible"
 			:columns="searchableColumns"
@@ -2932,7 +2954,7 @@ defineExpose<CollectionGridExpose>({
 			</Column>
 
 			<Column
-				v-for="(column, columnIndex) in props.columns"
+				v-for="(column, columnIndex) in visibleColumns"
 				:key="column.field"
 				:columnKey="rowSpanGroupField === undefined ? undefined : column.field"
 				:field="rowSpanFields.has(column.field) ? rowSpanGroupField : column.field"

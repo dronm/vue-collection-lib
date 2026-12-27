@@ -45,6 +45,7 @@ export interface CollectionDefinition<
 	/** Table viewport height when sticky headers or infinite scrolling are enabled. Defaults to "32rem". */
 	scrollHeight?: string;
 	/** Enable native column resizing; defaults to false. Widths persist when stateKey is set. */
+	configurableColumns?: boolean;
 	resizableColumns?: boolean;
 	/** Expand the table, or fit by adjusting the adjacent column. Defaults to expand. */
 	columnResizeMode?: GridColumnResizeMode;

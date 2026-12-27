@@ -25,7 +25,16 @@ const ru = {
 		empty: "Нет данных",
 		loading: "Загрузка...",
 		copySuffix: "копия",
+		visibility: {
+			search: "Поиск по названию колонки",
+			all: "Показать все",
+			defaults: "По умолчанию",
+			count: "Выбрано колонок: {n} из {total}",
+			cancel: "Отмена",
+			apply: "Применить",
+		},
 		commands: {
+			configureColumns: "Настроить колонки",
 			create: "Создать",
 			edit: "Изменить",
 			copy: "Копировать",

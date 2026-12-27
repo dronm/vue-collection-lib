@@ -34,6 +34,7 @@ const { t } = useI18n();
 			:pageSize="props.collection.pageSize ?? 30"
 			:stickyHeader="props.collection.stickyHeader"
 			:scrollHeight="props.collection.scrollHeight"
+			:configurableColumns="props.collection.configurableColumns"
 			:resizableColumns="props.collection.resizableColumns"
 			:columnResizeMode="props.collection.columnResizeMode"
 			:excelExport="props.collection.excelExport"

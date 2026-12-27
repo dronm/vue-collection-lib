@@ -125,7 +125,7 @@ const mountCollection = async (
 	const collection = { ...makeCollection(), ...options };
 	const global = {
 		plugins: [router, i18n, [PrimeVue, { unstyled: true }]],
-		stubs: { GridCommandPanel: true, GridSearchPanel: true, GridSearchDialog: true, Dialog: true },
+		stubs: { GridCommandPanel: true, GridSearchPanel: true, GridSearchDialog: true, Dialog: !options.configurableColumns },
 	};
 	const wrapper = asPage
 		? mount(CollectionListPage, { props: { collection }, attachTo: document.body, global })
@@ -325,5 +325,31 @@ describe("CollectionGrid column resizing", () => {
 		expect(headerOf(wrapper, "name").get<HTMLElement>('[data-pc-section="columnresizer"]').element.style.display).toBe("none");
 		await resizeColumns(wrapper, { id: 150, name: 280 });
 		expect(JSON.parse(localStorage.getItem(storageKey)!).widths).toEqual({ id: 150, name: 280 });
+	});
+});
+
+describe("Column visibility", () => {
+	it("applies a draft without a reload and resets independently of widths", async () => {
+		saveWidths({ id: 90, name: 310 });
+		const { wrapper, collection } = await mountCollection({ configurableColumns: true, stateKey });
+		const grid = wrapper.vm as unknown as CollectionGridExpose;
+		expect(commandsOf(wrapper).some((command) => command.name === "configureColumns")).toBe(true);
+		const calls = collection.api.list.mock.calls.length;
+		grid.openColumnSettings();
+		await flushPromises();
+		const dialog = document.querySelector('[role="dialog"]')!;
+		dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+		await flushPromises();
+		expect(grid.getVisibleColumns()).toHaveLength(2);
+		Array.from(dialog.querySelectorAll("button")).find((button) => button.textContent === "Apply")!.click();
+		await flushPromises();
+		expect(wrapper.findAll("thead th")).toHaveLength(1);
+		expect(localStorage.getItem("vcl:column-visibility:" + stateKey)).toBe('{"id":false}');
+		grid.resetColumnVisibility();
+		await flushPromises();
+		expect(wrapper.findAll("thead th")).toHaveLength(2);
+		expect(localStorage.getItem("vcl:column-visibility:" + stateKey)).toBeNull();
+		expect(localStorage.getItem("vcl:column-widths:" + stateKey)).toBeTruthy();
+		expect(collection.api.list.mock.calls.length).toBe(calls);
 	});
 });
