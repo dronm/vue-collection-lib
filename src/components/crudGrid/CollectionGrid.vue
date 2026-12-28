@@ -2654,6 +2654,7 @@ const focus = async (): Promise<void> => {
 };
 
 defineExpose<CollectionGridExpose>({
+	refresh: refreshVisibleWindow,
 	openColumnSettings,
 	resetColumnVisibility: () => applyVisibility(),
 	getVisibleColumns: () => [...visibleColumns.value],

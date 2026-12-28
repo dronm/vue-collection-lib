@@ -315,6 +315,7 @@ export interface GridDeleteEvent<TModel extends object, TKey> {
 }
 
 export interface CollectionGridExpose {
+	refresh?: () => Promise<void>;
 	load: () => Promise<void>;
 	focus: () => Promise<void>;
 	clearMarkedRows: () => void;
